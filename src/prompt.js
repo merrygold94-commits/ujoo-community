@@ -81,8 +81,9 @@
     const charName = String(chara?.name || "").trim();
     const persona = getPersona(chara, ch);
     const personaName = String(persona?.name || "").trim();
-    if (charName && personaName) return `${charName} × ${personaName}`;
-    return charName || personaName || ch?.title || "웹소설 갤러리";
+    if (charName && personaName) return `${charName} × ${personaName} 갤러리`;
+    const base = charName || personaName || ch?.title || "웹소설";
+    return /갤러리$/.test(base) ? base : `${base} 갤러리`;
   }
 
   function buildSystemPrompt(chara, ch, settings, outputContract) {
@@ -90,7 +91,7 @@
     const title = boardName;
     const genre = settings.genre || "웹소설";
     const nickGuide = settings.anonMode === "nick"
-      ? "이용자들은 자유로운 짧은 닉네임 또는 'ㅇㅇ'을 섞어 쓴다. 고정닉처럼 너무 자주 같은 이름을 반복하지 않는다."
+      ? "이용자들은 웹소설 독자 커뮤니티에 어울리는 짧고 자연스러운 랜덤 닉네임(2~8자, 예: 새벽정주행, 떡밥수집가, 연참기원 등)을 제각각 사용한다. author 칸에 각 작성자만의 짧은 닉네임을 채워 넣고 같은 글 안에서 너무 중복되지 않게 한다."
       : "기본 익명 닉네임은 'ㅇㅇ'다. author 칸은 비워 두고(''), 꼭 필요한 경우에만 드물게 짧은 닉네임을 쓴다.";
 
     return [

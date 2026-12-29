@@ -747,10 +747,10 @@
                 <label>익명 설정</label>
                 <select id="ucSetAnonMode">
                   <option value="anon" ${s.anonMode === "anon" ? "selected" : ""}>익명 닉네임 ('ㅇㅇ')</option>
-                  <option value="nick" ${s.anonMode === "nick" ? "selected" : ""}>닉네임 사용</option>
+                  <option value="nick" ${s.anonMode === "nick" ? "selected" : ""}>랜덤 닉네임 사용</option>
                 </select>
               </div>
-              <div class="uc-field"><label>내 닉네임 (닉네임 모드)</label><input id="ucSetNick" value="${esc(s.userNickname)}" placeholder="예: 갤주"></div>
+              <div class="uc-field"><label>내 닉네임 (비우면 ㅇㅇ)</label><input id="ucSetNick" value="${esc(s.userNickname)}" placeholder="예: 갤주"></div>
             </div>
           </div>
 

@@ -36,10 +36,10 @@
     personaRead: true,
     summaryRead: true,
     // 장르 / 갤러리 설정
-    boardName: "",        // 비우면 "{캐릭터명} × {페르소나명}"
+    boardName: "",        // 비우면 "{캐릭터명} × {페르소나명} 갤러리"
     genre: "로판 웹소설",
     // 익명 설정
-    anonMode: "anon",     // "anon" ('ㅇㅇ') | "nick" (지정 닉네임)
+    anonMode: "anon",     // "anon" ('ㅇㅇ') | "nick" (랜덤 닉네임 사용)
     userNickname: "",     // 내 작성자 닉네임 (anonMode === 'nick'일 때 기본 사용)
     // 새글 받기 설정
     postMin: 3,

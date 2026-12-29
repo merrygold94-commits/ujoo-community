@@ -172,7 +172,21 @@
     }
   }
 
-  function buildCommentObjects(rawList, { post, refs, baseTime, defaultTo = null }) {
+  const NICK_A = ["새벽", "밤샘", "과몰입", "연참", "떡밥", "정주행", "오열", "말랑", "조용한", "미친", "잠못드는", "행복한", "눈물의", "진심인", "구름"];
+  const NICK_B = ["독자", "망령", "수집가", "기원", "요정", "러버", "고양이", "토끼", "감자", "강아지", "평론가", "유목민", "알림러", "지킴이", "팬"];
+
+  function pickRandomNick(seedStr) {
+    let h = 2166136261;
+    const s = String(seedStr || Math.random());
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const u = h >>> 0;
+    return `${NICK_A[u % NICK_A.length]}${NICK_B[(u >>> 5) % NICK_B.length]}`;
+  }
+
+  function buildCommentObjects(rawList, { post, refs, baseTime, defaultTo = null, useRandomNick = false }) {
     const made = [];
     const nMap = new Map();
     const now = Date.now();
@@ -203,6 +217,8 @@
         k = 0;
         author = post.author || "";
         ip = post.ip;
+      } else if (useRandomNick && !author) {
+        author = pickRandomNick(`${post.id}:c:${k}:${body.slice(0, 12)}`);
       }
 
       const cm = NS.store.normalizeComment({
@@ -274,13 +290,15 @@ JSON 객체 하나만 출력한다.
       if (!title && !body) return;
       const postId = NS.store.uid("po");
       const postTime = now - (rawPosts.length - i) * 75000;
+      const useRandomNick = settings.anonMode === "nick";
+      const postAuthor = String(rp?.author || "").trim() || (useRandomNick ? pickRandomNick(`po:${postId}:${title}`) : "");
       const post = NS.store.normalizePost({
         id: postId,
         no: board.nextNo++,
         cat: rp?.cat || "잡담",
         title: title || body.slice(0, 32),
         body,
-        author: rp?.author || "",
+        author: postAuthor,
         ip: NS.store.fakeIp(`po:${postId}`),
         mine: false,
         up: rp?.up,
@@ -289,7 +307,7 @@ JSON 객체 하나만 출력한다.
         comments: [],
         createdAt: new Date(postTime).toISOString()
       });
-      const built = buildCommentObjects(rp?.comments, { post, refs: new Map(), baseTime: postTime });
+      const built = buildCommentObjects(rp?.comments, { post, refs: new Map(), baseTime: postTime, useRandomNick });
       post.comments = built.slice(0, Math.min(settings.commentMax, settings.commentCap));
       made.push(post);
     });
@@ -331,7 +349,7 @@ JSON 객체 하나만 출력한다.
     const text = await callModel({ chara, settings, system, user, maxTokens: 4000 });
     const refsMap = new Map(post.comments.map((c, i) => [`c${i}`, c]));
     const made = buildCommentObjects(parseJsonList(text, "comments"), {
-      post, refs: refsMap, baseTime: Date.now() - 120000
+      post, refs: refsMap, baseTime: Date.now() - 120000, useRandomNick: settings.anonMode === "nick"
     }).slice(0, Math.min(cmax, room));
 
     if (!made.length) throw new Error("빈 댓글만 돌아왔어요. 다시 시도해 주세요.");
@@ -371,7 +389,7 @@ JSON 객체 하나만 출력한다.
     const text = await callModel({ chara, settings, system, user, maxTokens: 2000 });
     const refsMap = new Map(post.comments.map((c, i) => [`c${i}`, c]));
     const made = buildCommentObjects(parseJsonList(text, "comments"), {
-      post, refs: refsMap, baseTime: Date.now() - 30000, defaultTo: userComment
+      post, refs: refsMap, baseTime: Date.now() - 30000, defaultTo: userComment, useRandomNick: settings.anonMode === "nick"
     }).slice(0, Math.min(3, room));
 
     if (!made.length) return 0;
