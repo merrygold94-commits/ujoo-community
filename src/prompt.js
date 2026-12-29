@@ -1,0 +1,119 @@
+/* 우주 커뮤니티 (ujoo-community) - src/prompt.js
+   웹소설 독자 버전 전용 시스템 프롬프트 & 참고 자료(캐릭터/페르소나/요약/최근 N턴 DB 조회) 조립 */
+(function () {
+  const NS = (window.__ujooCommModules = window.__ujooCommModules || {});
+
+  function clip(text, max) {
+    const s = String(text || "").trim();
+    return s.length > max ? `${s.slice(0, max)}…` : s;
+  }
+
+  function getPersona(chara, ch) {
+    if (typeof window.__ujooActivePersonaV52 === "function" && chara && ch) {
+      return window.__ujooActivePersonaV52(chara, ch) || null;
+    }
+    if (typeof db !== "undefined" && Array.isArray(db.personas)) {
+      return db.personas.find((p) => p.id === chara?.personaId) || db.personas[0] || null;
+    }
+    return null;
+  }
+
+  function getSummaryText(chara, ch) {
+    if (!chara) return "";
+    const sumEntry = ch?.id && chara.summaryByChat && typeof chara.summaryByChat === "object"
+      ? chara.summaryByChat[ch.id]
+      : null;
+    if (sumEntry && typeof sumEntry === "object" && Object.prototype.hasOwnProperty.call(sumEntry, "body")) {
+      return String(sumEntry.body ?? "").trim();
+    }
+    return String(chara.summary ?? chara.summaryConfig?.body ?? "").trim();
+  }
+
+  /** 무한 스크롤 상태와 무관하게 Supabase DB(user_messages)에서 최근 turnCount턴 조회 */
+  async function loadRecentContext(chara, ch, turnCount) {
+    const msgLimit = Math.max(4, Number(turnCount || 20) * 2);
+    let source = [];
+    if (ch?.id && window.__ujooSB?.fetchAllMessagesFromDB) {
+      try {
+        source = await window.__ujooSB.fetchAllMessagesFromDB(String(ch.id));
+      } catch (err) {
+        console.warn("[UjooComm] DB 전체 메시지 조회 실패, 현재 로드분으로 대체:", err);
+        source = Array.isArray(ch.messages) ? ch.messages : [];
+      }
+    } else {
+      source = Array.isArray(ch?.messages) ? ch.messages : [];
+    }
+
+    const valid = source.filter((m) => m && String(m.text || "").trim() && ["user", "ai", "assistant"].includes(m.role));
+    const slice = valid.slice(-msgLimit);
+    const persona = getPersona(chara, ch);
+    const charName = chara?.name || "캐릭터";
+    const userName = persona?.name || "주인공";
+    return slice.map((m) => {
+      const who = m.role === "user" ? userName : charName;
+      return `${who}: ${clip(m.text, 1600)}`;
+    }).join("\n\n");
+  }
+
+  function buildReferenceBlock(chara, ch, settings) {
+    const parts = [];
+    if (settings.characterRead && chara) {
+      const charText = [chara.desc, chara.persona || chara.characterPrompt].filter(Boolean).join("\n");
+      if (charText.trim()) {
+        parts.push(`[캐릭터 정보 · ${chara.name || "캐릭터"}]\n${clip(charText, 3000)}`);
+      }
+    }
+    if (settings.personaRead && chara) {
+      const persona = getPersona(chara, ch);
+      if (persona) {
+        const pText = [`이름: ${persona.name || "사용자"}`, persona.content || ""].filter(Boolean).join("\n");
+        if (pText.trim()) parts.push(`[주인공/페르소나 정보]\n${clip(pText, 1800)}`);
+      }
+    }
+    if (settings.summaryRead && chara) {
+      const sum = getSummaryText(chara, ch);
+      if (sum) parts.push(`[지금까지의 줄거리 요약]\n${clip(sum, 4500)}`);
+    }
+    return parts.join("\n\n");
+  }
+
+  function buildSystemPrompt(chara, ch, settings, outputContract) {
+    const title = settings.workTitle || chara?.name || ch?.title || "이 작품";
+    const genre = settings.genre || "웹소설";
+    const boardName = settings.boardName || `${title} 갤러리`;
+    const nickGuide = settings.anonMode === "nick"
+      ? "이용자들은 자유로운 짧은 닉네임 또는 'ㅇㅇ'을 섞어 쓴다. 고정닉처럼 너무 자주 같은 이름을 반복하지 않는다."
+      : "기본 익명 닉네임은 'ㅇㅇ'다. author 칸은 비워 두고(''), 꼭 필요한 경우에만 드물게 짧은 닉네임을 쓴다.";
+
+    return [
+      String(settings.prompt || NS.config.DEFAULT_PROMPT).trim(),
+      `[갤러리 정보]
+- 갤러리 이름: ${boardName}
+- 작품명: ${title}
+- 장르: ${genre}
+- 관점: 웹소설 애독자 전용 (DC 인사이드 갤러리 스타일)
+- ${nickGuide}`,
+      `[작성 주의]
+- n0, c0 같은 참조 ID는 reply_to / same_as 필드에만 쓰고 title / body / author에는 절대 쓰지 않는다.
+- 답글은 화면에 계층으로 표시되므로 body 앞에 '윗댓아', '@닉네임' 같은 강제 접두어를 붙이지 말고 자연스럽게 본론으로 답한다.
+- 게시글 말머리는 '잡담', '감상', '분석', '주접', '스포', '질문', '드립' 등 6자 이내로 다양하게 단다.`,
+      outputContract || ""
+    ].filter(Boolean).join("\n\n");
+  }
+
+  function buildBoardFlowBlock(board) {
+    const recent = (board?.posts || []).slice(0, 6);
+    if (!recent.length) return "";
+    const lines = recent.map((p) => `- [${p.cat}] ${p.title} (추천 ${p.up}, 댓글 ${p.comments.length})`);
+    return `[최근 갤러리에 올라온 글 목록 — 같은 제목 반복 금지]\n${lines.join("\n")}`;
+  }
+
+  NS.prompt = {
+    getPersona,
+    getSummaryText,
+    loadRecentContext,
+    buildReferenceBlock,
+    buildSystemPrompt,
+    buildBoardFlowBlock
+  };
+})();
