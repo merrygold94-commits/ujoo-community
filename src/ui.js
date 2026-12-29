@@ -1103,11 +1103,12 @@
             NS.store.save();
             replyToId = "";
 
-            if (target && s.battle) {
+            if (s.battle) {
               busy = "reply";
               renderModal();
               try {
-                await NS.generator.generateBattleReply(c, ch, found.post, target, cm);
+                const cnt = await NS.generator.generateBattleReply(c, ch, found.post, target, cm);
+                if (cnt > 0) notify(`댓글·답글 ${cnt}개가 달렸어요.`);
               } finally {
                 busy = "";
                 renderModal();

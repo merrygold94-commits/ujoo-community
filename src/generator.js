@@ -472,7 +472,9 @@ JSON 객체 하나만 출력한다.
     return made.length;
   }
 
-  /** 3) 내 답글에 AI가 받아치기 */
+  /** 3) 내 댓글/답글에 AI가 받아치기 + 다른 댓글도 함께 생성
+      - targetComment가 있으면(대댓글): 원 댓글 작성자의 반박 + 구경꾼/다른 댓글 (2~4개)
+      - targetComment가 없으면(게시글에 일반 댓글): 내 댓글에 대댓글(1~3개) + 다른 일반 댓글(1~2개) = 총 2~5개 */
   async function generateBattleReply(chara, ch, post, targetComment, userComment) {
     const settings = NS.store.getSettings();
     const room = Math.max(0, settings.commentCap - (post.comments?.length || 0));
@@ -480,44 +482,82 @@ JSON 객체 하나만 출력한다.
 
     const refsBlock = NS.prompt.buildReferenceBlock(chara, ch, settings);
     const lines = threadLines(post);
-    const ti = post.comments.indexOf(targetComment);
     const mi = post.comments.indexOf(userComment);
+    const ti = targetComment ? post.comments.indexOf(targetComment) : -1;
+    const isTopComment = !targetComment || ti < 0;
 
-    const contract = `[출력 형식]
+    const contract = isTopComment
+      ? `[출력 형식]
 JSON 객체 하나만 출력한다.
 {"comments":[${COMMENT_SHAPE}]}
-- 답글 1~3개.
+- 총 2~5개를 작성한다.
+- 반드시 **앞 1~3개**는 사용자 댓글(c${mi})에 다는 **대댓글**(reply_to: "c${mi}")로 작성한다. (글쓴이 op:true나 기존 댓글러 same_as, 또는 새 독자가 다양하게 공감·반박·드립·태클!)
+- 나머지 **1~2개**는 사용자 댓글이 아닌 **게시글 자체에 달리는 별도의 새 댓글**(reply_to: "")이나 앞 댓글에 대한 반응으로 섞어 게시판이 자연스럽게 북적이게 한다.`
+      : `[출력 형식]
+JSON 객체 하나만 출력한다.
+{"comments":[${COMMENT_SHAPE}]}
+- 총 2~4개를 작성한다.
 - 첫 번째 답글은 c${ti} 작성자가 사용자 답글(c${mi})에 바로 받아치는 반응(same_as: "c${ti}", reply_to: "c${mi}").
-- 필요하면 구경꾼 1~2명이 자연스럽게 끼어들어도 된다.`;
+- 추가로 구경꾼 1~2명이 사용자 댓글이나 흐름에 끼어들거나(reply_to: "c${mi}" 또는 ""), 게시글 자체에 별도 새 댓글(reply_to: "")을 1개 정도 달아도 좋다.`;
+
+    const ask = isTopComment
+      ? `사용자가 게시글에 새 댓글(c${mi})을 달았다. 반드시 내 댓글(c${mi})에 대댓글 1~3개를 달아주고, 그 외에도 게시글에 어울리는 다른 독자 댓글 1~2개를 함께 JSON으로 작성하라. 혐오 표현이나 실존 인물 공격은 금지.`
+      : `사용자가 c${ti}에게 c${mi}로 답글을 달았다. DC 갤러리 특유의 티격태격하는 말투로 받아치는 답글과 주변 독자 반응 2~4개를 JSON으로 작성하라. 혐오 표현이나 실존 인물 공격은 금지.`;
 
     const system = NS.prompt.buildSystemPrompt(chara, ch, settings, contract);
     const user = [
       refsBlock,
       `[게시글]\n[${post.cat}] ${post.title}\n${post.body}`,
       `[댓글 목록]\n${lines.join("\n")}`,
-      `사용자가 c${ti}에게 c${mi}로 답글을 달았다. DC 갤러리 특유의 티격태격하는 말투로 받아치는 답글 1~3개를 JSON으로 작성하라. 혐오 표현이나 실존 인물 공격은 금지.`
+      ask
     ].filter(Boolean).join("\n\n");
 
-    const text = await callModel({ chara, settings, system, user, maxTokens: 2000 });
+    const text = await callModel({ chara, settings, system, user, maxTokens: 3000 });
     const refsMap = new Map(post.comments.map((c, i) => [`c${i}`, c]));
-    const made = buildCommentObjects(parseJsonList(text, "comments"), {
-      post, refs: refsMap, baseTime: Date.now() - 30000, defaultTo: userComment, useRandomNick: settings.anonMode === "nick"
-    }).slice(0, Math.min(3, room));
+    const rawArr = parseJsonList(text, "comments");
+    const made = buildCommentObjects(rawArr, {
+      post, refs: refsMap, baseTime: Date.now() - 30000, defaultTo: null, useRandomNick: settings.anonMode === "nick"
+    }).slice(0, Math.min(isTopComment ? 5 : 4, room));
 
     if (!made.length) return 0;
-    const root = targetComment.parentId || targetComment.id;
-    for (const c of made) {
-      if (!c.parentId) { c.parentId = root; c.toId = userComment.id; }
+
+    // 대댓글(사용자/기존 스레드에 달린 답글)과 독립 일반 댓글 분리 배치
+    const root = isTopComment ? userComment.id : (targetComment.parentId || targetComment.id);
+    const replies = [];
+    const extras = [];
+    made.forEach((cm, idx) => {
+      const explicitReplyTo = String(rawArr[idx]?.reply_to || "").trim();
+      // 최소 첫 번째 댓글은 무조건 내 댓글(c${mi})에 대한 대댓글로 보장
+      if (idx === 0 && !cm.parentId) {
+        cm.parentId = root;
+        cm.toId = userComment.id;
+      }
+      if (cm.parentId === root || (isTopComment && explicitReplyTo === `c${mi}`)) {
+        cm.parentId = root;
+        if (!cm.toId) cm.toId = userComment.id;
+        replies.push(cm);
+      } else if (cm.parentId) {
+        extras.push(cm);
+      } else {
+        extras.push(cm);
+      }
+    });
+
+    if (replies.length) {
+      let at = post.comments.length;
+      for (let i = post.comments.length - 1; i >= 0; i--) {
+        if (post.comments[i].id === root || post.comments[i].parentId === root) { at = i + 1; break; }
+      }
+      post.comments.splice(at, 0, ...replies);
     }
-    let at = post.comments.length;
-    for (let i = post.comments.length - 1; i >= 0; i--) {
-      if (post.comments[i].id === root || post.comments[i].parentId === root) { at = i + 1; break; }
+    if (extras.length) {
+      post.comments.push(...extras);
     }
-    post.comments.splice(at, 0, ...made);
+
     post.updatedAt = new Date().toISOString();
     NS.store.syncBookmarkIfExists(post);
     NS.store.save();
-    return made.length;
+    return replies.length + extras.length;
   }
 
   NS.generator = {
