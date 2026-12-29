@@ -111,10 +111,32 @@
   }
 
   function buildBoardFlowBlock(board) {
-    const recent = (board?.posts || []).slice(0, 6);
-    if (!recent.length) return "";
-    const lines = recent.map((p) => `- [${p.cat}] ${p.title} (추천 ${p.up}, 댓글 ${p.comments.length})`);
-    return `[최근 갤러리에 올라온 글 목록 — 같은 제목 반복 금지]\n${lines.join("\n")}`;
+    const posts = Array.isArray(board?.posts) ? board.posts : [];
+    if (!posts.length) return "";
+    // 원작 LV-AnonCommunity 방식: 최근 6개 + 최근 활동(댓글/수정) 2개 = 최대 8개의 제목+본문+핵심 댓글
+    const recent = posts.slice(0, 6);
+    const active = [...posts]
+      .sort((a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt))
+      .slice(0, 2);
+    const chosen = [...new Map([...recent, ...active].map((p) => [p.id, p])).values()].slice(0, 8);
+
+    const blocks = chosen.map((p) => {
+      const comments = Array.isArray(p.comments) ? p.comments : [];
+      const selected = [
+        ...new Set([
+          ...comments.filter((c) => c.me).slice(-2),
+          ...[...comments].sort((a, b) => (Number(b.up) || 0) - (Number(a.up) || 0)).slice(0, 2),
+          ...comments.slice(-3)
+        ])
+      ].slice(0, 6);
+      const cmtLines = selected.map((c) => `${NS.store.displayAuthor(c)}${c.me ? "(사용자)" : ""}: ${clip(c.body, 180)}`);
+      return `제목: ${p.title}\n본문: ${clip(p.body, 400)}\n댓글: ${cmtLines.join("\n") || "없음"}`;
+    });
+
+    const olderTitles = posts.slice(8, 25).map((p) => `- [${p.cat}] ${p.title}`);
+    const olderPart = olderTitles.length ? `\n\n[그 이전 글 제목 목록 — 반복 금지]\n${olderTitles.join("\n")}` : "";
+
+    return `[현재 갤러리 이전 글 기록 — 아래 글만 실제 지난 글이다]\n${blocks.join("\n\n")}${olderPart}\n[이전 글 기록 끝]\n[흐름] 제목과 본문을 절대 그대로 반복하지 말고, 최근 글의 구체적인 주장·질문·댓글에 반응하는 후속 글(반박, 공감, 딴지, 추가 해석)과 완전히 별개의 새 화제를 섞어 논의를 한 단계 진행하라.`;
   }
 
   NS.prompt = {

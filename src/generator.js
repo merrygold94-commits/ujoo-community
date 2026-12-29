@@ -114,7 +114,7 @@
     throw new Error("AI 응답 JSON을 해석하지 못했어요. 다시 시도해 주세요.");
   }
 
-  async function callModel({ chara, settings, system, user, maxTokens = 8000 }) {
+  async function callModel({ chara, settings, system, user, maxTokens = 8000, temperature = 0.9 }) {
     const conn = NS.config.resolveConnection(settings, chara);
     if (!conn || !conn.key) {
       throw new Error("먼저 [설정]에서 모델 연결(API Key 포함)을 선택해 주세요.");
@@ -122,7 +122,7 @@
     const connEffort = String(conn.reasoningEffort || "default").trim().toLowerCase();
     const params = {
       max_tokens: maxTokens,
-      temperature: 0.9,
+      temperature,
       response_format: { type: "json_object" }
     };
     if (connEffort && connEffort !== "default") {
@@ -253,7 +253,88 @@
 
   const COMMENT_SHAPE = `{"body":"댓글 내용","reply_to":"답글 대상 번호(예: c0 또는 n0) 아니면 빈 문자열","same_as":"같은 사람 댓글 번호 아니면 빈 문자열","op":false,"author":"","up":0,"down":0}`;
 
-  /** 1) 새글 받기 */
+  const ANGLE_POOL = [
+    "조연/주변 인물 시점 반응",
+    "별거 아닌 사소한 디테일·소품·말투 앓이",
+    "정주행하다가 다시 보인 과거 떡밥",
+    "짧은 한줄평·드립·뻘글",
+    "다음 화 전개 예측과 행복회로",
+    "캐릭터 행동에 대한 찬반/온도차 토론",
+    "작가님 문체·연출 칭찬 또는 연참 기원",
+    "과몰입 주접글",
+    "질문글 (설정/관계성/앞 내용 헷갈리는 점)",
+    "직전 글 댓글 반응에 딴지·공감하는 후속 반응"
+  ];
+
+  function pickBatchAngles(count = 4) {
+    const copy = ANGLE_POOL.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, Math.min(count, copy.length));
+  }
+
+  /** 실제 DC 갤러리처럼 배치 내 대부분은 일반 글(추천 0~38), 상위 0~1개만 개념글(50+)이 되도록 추천수 보정 */
+  function rebalanceBatchVotes(posts) {
+    if (!Array.isArray(posts) || !posts.length) return;
+    const threshold = NS.config.HOT_UP_THRESHOLD || 50;
+    const ranked = posts.map((p, idx) => ({ p, idx, origUp: Number(p.up) || 0 }))
+      .sort((a, b) => b.origUp - a.origUp || a.idx - b.idx);
+    const allowHotCount = posts.length >= 4 && Math.random() > 0.35 ? 1 : (posts.length >= 7 ? 2 : 0);
+    ranked.forEach((row, rank) => {
+      if (rank < allowHotCount) {
+        const minH = threshold + 2;
+        row.p.up = Math.max(minH, Math.min(180, row.origUp > threshold ? row.origUp : minH + Math.floor(Math.random() * 60)));
+      } else {
+        const maxNormal = Math.max(12, threshold - 12);
+        const raw = row.origUp;
+        if (raw >= threshold || raw <= 0) {
+          row.p.up = Math.floor(Math.random() * (maxNormal + 1));
+        } else {
+          row.p.up = Math.min(maxNormal, raw);
+        }
+      }
+      const minViews = Math.max(25, row.p.up * 10 + 30);
+      if ((Number(row.p.views) || 0) < minViews) {
+        row.p.views = minViews + Math.floor(Math.random() * 300);
+      }
+    });
+  }
+
+  function bigramsOf(text) {
+    const cleaned = String(text || "").toLowerCase().replace(/[^가-힣a-z0-9]/g, "");
+    const out = new Set();
+    if (cleaned.length < 2) return out;
+    for (let i = 0; i <= cleaned.length - 2; i++) out.add(cleaned.slice(i, i + 2));
+    return out;
+  }
+
+  function simScore(a, b) {
+    const ba = bigramsOf(a);
+    const bb = bigramsOf(b);
+    if (!ba.size || !bb.size) return 0;
+    let inter = 0;
+    for (const x of ba) if (bb.has(x)) inter++;
+    return inter / Math.min(ba.size, bb.size);
+  }
+
+  function isDuplicatePost(candidate, existingList) {
+    const tA = String(candidate?.title || "").trim();
+    const bA = `${tA} ${String(candidate?.body || "").slice(0, 80)}`;
+    if (!tA) return true;
+    const normA = tA.toLowerCase().replace(/\s+/g, "");
+    for (const ex of existingList) {
+      const tB = String(ex?.title || "").trim();
+      if (!tB) continue;
+      if (normA === tB.toLowerCase().replace(/\s+/g, "")) return true;
+      if (simScore(tA, tB) >= 0.58) return true;
+      if (simScore(bA, `${tB} ${String(ex?.body || "").slice(0, 80)}`) >= 0.65) return true;
+    }
+    return false;
+  }
+
+  /** 1) 새글 받기 (중복 방지 필터 + 중복 많을 시 1회 자동 재요청) */
   async function generatePosts(chara, ch) {
     const settings = NS.store.getSettings();
     const board = NS.store.getBoard(ch.id, true);
@@ -261,62 +342,93 @@
     const recentText = await NS.prompt.loadRecentContext(chara, ch, settings.turnCount);
     const refs = NS.prompt.buildReferenceBlock(chara, ch, settings);
     const flow = NS.prompt.buildBoardFlowBlock(board);
+    const rejectedTitles = [];
+    const accepted = [];
 
-    const contract = `[출력 형식]
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const need = Math.max(1, n - accepted.length);
+      const angles = pickBatchAngles(Math.min(5, Math.max(3, need)));
+      const seed = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const extraBan = rejectedTitles.length
+        ? `\n[방금 중복으로 반려된 제목 — 비슷하게도 쓰지 말 것]\n${rejectedTitles.map((t) => `- ${t}`).join("\n")}`
+        : "";
+
+      const contract = `[출력 형식]
 JSON 객체 하나만 출력한다.
-{"posts":[{"cat":"말머리(6자 이내)","title":"제목","body":"본문","author":"","up":12,"down":0,"views":184,"comments":[${COMMENT_SHAPE}]}]}
-- 게시글은 정확히 ${n}개.
+{"posts":[{"cat":"말머리(6자 이내)","title":"제목","body":"본문","author":"","up":4,"down":0,"views":124,"comments":[${COMMENT_SHAPE}]}]}
+- 게시글은 정확히 ${need}개. 각 글은 서로 **완전히 다른 화제·다른 말투·다른 길이**(짧은 1줄 글~긴 분석 글 혼합)로 작성한다.
 - 글마다 댓글 ${settings.commentMin}~${settings.commentMax}개.
 - 한 글 안의 댓글 번호는 n0, n1, n2... 순서. reply_to / same_as는 같은 글의 앞 댓글 번호만 사용.
-- 추천수(대부분 0~18, 정말 터질 화제 글만 25~120), 비추수(0~15), 조회수(30~4000)는 화제성에 맞게 제각각 설정.
+- 추천수: 대부분은 평범한 일반 글(0~30), 정말 반응이 터질 법한 글만 드물게 높게(50~150) 준다.
 - JSON 문자열 내부에서는 큰따옴표(") 대신 작은따옴표(')나 「」를 쓴다.`;
 
-    const system = NS.prompt.buildSystemPrompt(chara, ch, settings, contract);
-    const user = [
-      refs,
-      recentText ? `[방금 공개된 최신 회차 (최근 ${settings.turnCount}턴)]\n${recentText}` : "",
-      flow,
-      `위 회차 내용을 본 웹소설 독자들이 갤러리에 올린 새 글 ${n}개와 댓글을 JSON으로 작성하라.`
-    ].filter(Boolean).join("\n\n");
+      const system = NS.prompt.buildSystemPrompt(chara, ch, settings, contract);
+      // 후속 글 여부는 랜덤: 이전 글이 있어도 안 뜰 수 있음 (0개 ~ 절반 사이)
+      const maxFollow = flow ? Math.max(1, Math.floor(need * 0.5)) : 0;
+      const follow = flow && Math.random() < 0.65
+        ? 1 + Math.floor(Math.random() * maxFollow)
+        : 0;
+      const followGuide = follow
+        ? `그중 ${follow}개 정도만 위 이전 글의 구체적인 댓글·질문·논쟁에 자연스럽게 반응하는 후속 글(반박, 공감, 딴지, 추가 해석)로 쓰고, 나머지는 별개의 새 화제로 쓴다. 제목과 본문을 반복하지 말고 논의를 한 단계 진행하라.`
+        : `이전 글 내용과 겹치지 않는, 서로 완전히 다른 새 화제들로만 써라.`;
 
-    const text = await callModel({ chara, settings, system, user, maxTokens: 12000 });
-    const rawPosts = parseJsonList(text, "posts").slice(0, settings.postMax);
-    const now = Date.now();
-    const made = [];
+      const user = [
+        refs,
+        recentText ? `[방금 공개된 최신 회차 (최근 ${settings.turnCount}턴)]\n${recentText}` : "",
+        flow,
+        extraBan,
+        `[배치 시드 #${seed} · 이번 배치에서 꼭 섞어 쓸 독자 글 각도]\n- ${angles.join("\n- ")}`,
+        `위 자료를 그대로 요약하지 말고 웹소설 독자 새 글 ${need}개와 댓글을 JSON으로 작성하라. ${followGuide}`
+      ].filter(Boolean).join("\n\n");
 
-    rawPosts.forEach((rp, i) => {
-      const title = String(rp?.title || "").trim();
-      const body = String(rp?.body || "").trim();
-      if (!title && !body) return;
-      const postId = NS.store.uid("po");
-      const postTime = now - (rawPosts.length - i) * 75000;
+      const text = await callModel({ chara, settings, system, user, maxTokens: 12000, temperature: 0.95 });
+      const rawPosts = parseJsonList(text, "posts").slice(0, settings.postMax);
+      const now = Date.now();
       const useRandomNick = settings.anonMode === "nick";
-      const postAuthor = String(rp?.author || "").trim() || (useRandomNick ? pickRandomNick(`po:${postId}:${title}`) : "");
-      const post = NS.store.normalizePost({
-        id: postId,
-        no: board.nextNo++,
-        cat: rp?.cat || "잡담",
-        title: title || body.slice(0, 32),
-        body,
-        author: postAuthor,
-        ip: NS.store.fakeIp(`po:${postId}`),
-        mine: false,
-        up: rp?.up,
-        down: rp?.down,
-        views: rp?.views || 40 + Math.floor(Math.random() * 800),
-        comments: [],
-        createdAt: new Date(postTime).toISOString()
-      });
-      const built = buildCommentObjects(rp?.comments, { post, refs: new Map(), baseTime: postTime, useRandomNick });
-      post.comments = built.slice(0, Math.min(settings.commentMax, settings.commentCap));
-      made.push(post);
-    });
 
-    if (!made.length) throw new Error("생성된 게시글이 비어 있습니다. 다시 시도해 주세요.");
-    board.posts.unshift(...made.reverse());
+      for (let i = 0; i < rawPosts.length; i++) {
+        const rp = rawPosts[i];
+        const title = String(rp?.title || "").trim();
+        const body = String(rp?.body || "").trim();
+        if (!title && !body) continue;
+        const candidate = { title: title || body.slice(0, 32), body };
+        if (isDuplicatePost(candidate, [...board.posts, ...accepted])) {
+          rejectedTitles.push(candidate.title);
+          continue;
+        }
+        const postId = NS.store.uid("po");
+        const postTime = now - (rawPosts.length - i) * 75000;
+        const postAuthor = String(rp?.author || "").trim() || (useRandomNick ? pickRandomNick(`po:${postId}:${title}`) : "");
+        const post = NS.store.normalizePost({
+          id: postId,
+          no: board.nextNo++,
+          cat: rp?.cat || "잡담",
+          title: candidate.title,
+          body,
+          author: postAuthor,
+          ip: NS.store.fakeIp(`po:${postId}`),
+          mine: false,
+          up: rp?.up,
+          down: rp?.down,
+          views: rp?.views || 40 + Math.floor(Math.random() * 800),
+          comments: [],
+          createdAt: new Date(postTime).toISOString()
+        });
+        const built = buildCommentObjects(rp?.comments, { post, refs: new Map(), baseTime: postTime, useRandomNick });
+        post.comments = built.slice(0, Math.min(settings.commentMax, settings.commentCap));
+        accepted.push(post);
+        if (accepted.length >= n) break;
+      }
+
+      if (accepted.length >= Math.max(1, Math.ceil(n * 0.6))) break;
+    }
+
+    if (!accepted.length) throw new Error("중복되지 않는 새 글을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
+    rebalanceBatchVotes(accepted);
+    board.posts.unshift(...accepted.reverse());
     board.lastBatchAt = new Date().toISOString();
     NS.store.save();
-    return made.length;
+    return accepted.length;
   }
 
   /** 2) AI 댓글 더 받기 */

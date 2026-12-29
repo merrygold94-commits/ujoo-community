@@ -6,7 +6,7 @@
   const STORAGE_KEY_BASE = "ujoo_community_state_v1";
   const SCHEMA_VERSION = 1;
   const COMMENT_CAPS = [200, 300, 500, 1000, 2000];
-  const HOT_UP_THRESHOLD = 25; // 추천 25개 이상이면 개념글 탭에 자동 포함
+  const HOT_UP_THRESHOLD = 50; // 원작 LV-AnonCommunity와 동일: 추천 50개 이상이면 개념글 탭에 자동 포함
 
   const GENRE_PRESETS = [
     "로판 웹소설",
