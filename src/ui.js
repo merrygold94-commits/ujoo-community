@@ -26,6 +26,12 @@
       .replace(/'/g, "&#39;");
   }
 
+  // 표시 전용 텍스트 치환 (src/alias-replace.js가 있을 때만 동작, 삭제하면 원래 텍스트 그대로 표시)
+  function tx(str) {
+    const fn = NS.alias?.apply;
+    return esc(typeof fn === "function" ? fn(str) : str);
+  }
+
   function fmtShortTime(iso) {
     const d = new Date(iso || Date.now());
     if (Number.isNaN(d.getTime())) return "";
@@ -565,7 +571,7 @@
   function renderAuthorTag(entity, isOp = false, isMe = false) {
     const nick = NS.store.displayAuthor(entity, "ㅇㅇ");
     const ipPart = entity?.author ? "" : `<span class="uc-ip">(${esc(entity?.ip || "118.235")})</span>`;
-    return `<b>${esc(nick)}</b>${ipPart}${isOp ? `<span class="uc-op-badge">글쓴이</span>` : ""}${isMe ? `<span class="uc-me-badge">나</span>` : ""}`;
+    return `<b>${tx(nick)}</b>${ipPart}${isOp ? `<span class="uc-op-badge">글쓴이</span>` : ""}${isMe ? `<span class="uc-me-badge">나</span>` : ""}`;
   }
 
   function renderListView(c, ch) {
@@ -582,8 +588,8 @@
       return `
         <div class="uc-row" data-act="open-post" data-id="${esc(p.id)}">
           <div class="uc-row-top">
-            <span class="uc-cat ${isHot ? "hot" : ""}">[${esc(isHot ? "개념" : p.cat)}]</span>
-            <span class="uc-row-title">${esc(p.title)}</span>
+            <span class="uc-cat ${isHot ? "hot" : ""}">[${tx(isHot ? "개념" : p.cat)}]</span>
+            <span class="uc-row-title">${tx(p.title)}</span>
             ${p.comments.length ? `<span class="uc-cmt-cnt">[${p.comments.length}]</span>` : ""}
           </div>
           <div class="uc-row-meta">
@@ -635,7 +641,7 @@
             <span>${isReply ? "↳ " : ""}${renderAuthorTag(cm, cm.op, cm.me)}</span>
             <span>${esc(fmtShortTime(cm.createdAt))}</span>
           </div>
-          <div class="uc-cmt-body">${esc(cm.body)}</div>
+          <div class="uc-cmt-body">${tx(cm.body)}</div>
           <div class="uc-cmt-foot">
             <span>추천 ${cm.up}</span>
             ${!fromBookmark ? `<button type="button" class="uc-link-btn" data-act="reply-target" data-id="${esc(cm.id)}">답글</button>` : ""}
@@ -656,7 +662,7 @@
       </div>
       <div class="uc-body">
         <div class="uc-detail-head">
-          <div class="uc-detail-title">[${esc(post.cat)}] ${esc(post.title)}</div>
+          <div class="uc-detail-title">[${tx(post.cat)}] ${tx(post.title)}</div>
           <div class="uc-row-meta">
             <span>${renderAuthorTag(post, false, post.mine)}</span>
             <span>${esc(fmtShortTime(post.createdAt))}</span>
@@ -664,7 +670,7 @@
             <span>댓글 ${post.comments.length}</span>
           </div>
         </div>
-        <div class="uc-detail-body">${esc(post.body)}</div>
+        <div class="uc-detail-body">${tx(post.body)}</div>
         <div class="uc-vote-bar">
           <button type="button" class="uc-btn" data-act="vote-up">▲ 개념추 ${post.up}</button>
           <button type="button" class="uc-btn" data-act="vote-down">▼ 비추 ${post.down}</button>
@@ -724,6 +730,7 @@
       </div>
       <div class="uc-body">
         <div class="uc-pad">
+          ${typeof NS.alias?.renderSection === "function" ? NS.alias.renderSection() : ""}
           <div class="uc-sec">
             <div class="uc-sec-title">인물 · 기억 참고</div>
             <label class="uc-check"><input type="checkbox" id="ucSetChar" ${s.characterRead ? "checked" : ""}> 캐릭터 프롬프트 참고하기</label>
@@ -831,7 +838,7 @@
     modal.innerHTML = `
       <div class="uc-head">
         <div class="uc-title-wrap">
-          <span class="uc-title">${esc(title)}</span>
+          <span class="uc-title">${tx(title)}</span>
         </div>
         <button type="button" class="uc-close" data-act="close" aria-label="닫기">✕</button>
       </div>
@@ -873,6 +880,10 @@
   function bindEvents(c, ch) {
     const modal = document.getElementById("ujoo-comm-modal");
     if (!modal) return;
+
+    if (typeof NS.alias?.bind === "function") {
+      NS.alias.bind(modal, () => renderModal());
+    }
 
     modal.querySelectorAll("[data-tab]").forEach((el) => {
       el.addEventListener("click", () => {

@@ -12,6 +12,10 @@
     "src/generator.js",
     "src/ui.js"
   ];
+  // 선택 모듈: 이 파일만 삭제하면 오류 없이 해당 기능만 깔끔하게 제거됨
+  const OPTIONAL_FILES = [
+    "src/alias-replace.js"
+  ];
 
   const extCtx = window.__ujooExtContext || {};
   const extId = extCtx.id || null;
@@ -57,9 +61,20 @@
         return { rel, code: await res.text() };
       })
     );
+    const optCodes = await Promise.all(
+      OPTIONAL_FILES.map(async (rel) => {
+        try {
+          const res = await fetch(`${baseUrl}${rel}?v=${ver}`);
+          if (!res.ok) return null;
+          return { rel, code: await res.text() };
+        } catch (_) {
+          return null;
+        }
+      })
+    );
     if (disposed) return;
 
-    for (const item of codes) {
+    for (const item of [...codes, ...optCodes.filter(Boolean)]) {
       new Function(item.code)();
     }
     if (disposed) return;
