@@ -77,10 +77,18 @@
     return parts.join("\n\n");
   }
 
+  function getDefaultBoardName(chara, ch) {
+    const charName = String(chara?.name || "").trim();
+    const persona = getPersona(chara, ch);
+    const personaName = String(persona?.name || "").trim();
+    if (charName && personaName) return `${charName} × ${personaName}`;
+    return charName || personaName || ch?.title || "웹소설 갤러리";
+  }
+
   function buildSystemPrompt(chara, ch, settings, outputContract) {
-    const title = settings.workTitle || chara?.name || ch?.title || "이 작품";
+    const boardName = settings.boardName || getDefaultBoardName(chara, ch);
+    const title = boardName;
     const genre = settings.genre || "웹소설";
-    const boardName = settings.boardName || `${title} 갤러리`;
     const nickGuide = settings.anonMode === "nick"
       ? "이용자들은 자유로운 짧은 닉네임 또는 'ㅇㅇ'을 섞어 쓴다. 고정닉처럼 너무 자주 같은 이름을 반복하지 않는다."
       : "기본 익명 닉네임은 'ㅇㅇ'다. author 칸은 비워 두고(''), 꼭 필요한 경우에만 드물게 짧은 닉네임을 쓴다.";
@@ -110,6 +118,7 @@
 
   NS.prompt = {
     getPersona,
+    getDefaultBoardName,
     getSummaryText,
     loadRecentContext,
     buildReferenceBlock,

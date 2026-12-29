@@ -6,7 +6,7 @@
   const STORAGE_KEY_BASE = "ujoo_community_state_v1";
   const SCHEMA_VERSION = 1;
   const COMMENT_CAPS = [200, 300, 500, 1000, 2000];
-  const HOT_UP_THRESHOLD = 10; // 추천 10개 이상이면 개념글 탭에 자동 포함
+  const HOT_UP_THRESHOLD = 25; // 추천 25개 이상이면 개념글 탭에 자동 포함
 
   const GENRE_PRESETS = [
     "로판 웹소설",
@@ -36,9 +36,8 @@
     personaRead: true,
     summaryRead: true,
     // 장르 / 갤러리 설정
-    boardName: "",        // 비우면 "{작품명} 갤러리"
+    boardName: "",        // 비우면 "{캐릭터명} × {페르소나명}"
     genre: "로판 웹소설",
-    workTitle: "",        // 비우면 캐릭터/채팅 제목
     // 익명 설정
     anonMode: "anon",     // "anon" ('ㅇㅇ') | "nick" (지정 닉네임)
     userNickname: "",     // 내 작성자 닉네임 (anonMode === 'nick'일 때 기본 사용)
@@ -75,7 +74,6 @@
       summaryRead: s.summaryRead !== false,
       boardName: String(s.boardName || "").trim().slice(0, 40),
       genre: String(s.genre || DEFAULT_SETTINGS.genre).trim().slice(0, 40) || DEFAULT_SETTINGS.genre,
-      workTitle: String(s.workTitle || "").trim().slice(0, 60),
       anonMode: s.anonMode === "nick" ? "nick" : "anon",
       userNickname: String(s.userNickname || "").trim().slice(0, 24),
       postMin,

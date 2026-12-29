@@ -252,7 +252,7 @@ JSON 객체 하나만 출력한다.
 - 게시글은 정확히 ${n}개.
 - 글마다 댓글 ${settings.commentMin}~${settings.commentMax}개.
 - 한 글 안의 댓글 번호는 n0, n1, n2... 순서. reply_to / same_as는 같은 글의 앞 댓글 번호만 사용.
-- 추천수(0~120), 비추수(0~15), 조회수(30~4000)는 화제성에 맞게 제각각 설정.
+- 추천수(대부분 0~18, 정말 터질 화제 글만 25~120), 비추수(0~15), 조회수(30~4000)는 화제성에 맞게 제각각 설정.
 - JSON 문자열 내부에서는 큰따옴표(") 대신 작은따옴표(')나 「」를 쓴다.`;
 
     const system = NS.prompt.buildSystemPrompt(chara, ch, settings, contract);

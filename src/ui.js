@@ -112,12 +112,20 @@
     }
 
     // window.__ujooHeaderOrder에 등록된 확장 버튼들을 토글 ON 순서대로 왼쪽으로 쌓음
-    const order = Array.isArray(window.__ujooHeaderOrder) ? window.__ujooHeaderOrder : [BTN_ID];
-    const alive = order.filter((id) => {
+    // (구버전 우주서재 캐시 등으로 등록이 빠졌더라도 DOM에 있으면 자동으로 자리 예약 → 겹침 방지)
+    const rawOrder = Array.isArray(window.__ujooHeaderOrder) ? window.__ujooHeaderOrder : [];
+    const order = [];
+    for (const id of ["ujoo-mem-btn", ...rawOrder, BTN_ID]) {
       const el = document.getElementById(id);
-      return Boolean(el && el.style.display !== "none");
-    });
-    const slot = Math.max(0, alive.indexOf(BTN_ID));
+      if (el && el.style.display !== "none" && !order.includes(id)) {
+        // 만약 rawOrder에 둘 다 들어있으면 rawOrder 순서를 우선
+        if (rawOrder.includes("ujoo-mem-btn") && rawOrder.includes(BTN_ID) && id === "ujoo-mem-btn" && rawOrder.indexOf("ujoo-mem-btn") > rawOrder.indexOf(BTN_ID)) {
+          continue;
+        }
+        order.push(id);
+      }
+    }
+    const slot = Math.max(0, order.indexOf(BTN_ID));
     const leftPx = Math.max(8, baseLeft - (mr.width + gap) * (slot + 1));
 
     btn.style.setProperty("width", `${mr.width}px`, "important");
@@ -313,10 +321,17 @@
       }
       .uc-body {
         flex: 1;
+        display: block;
         overflow-y: auto;
         overscroll-behavior: contain;
-        display: flex;
-        flex-direction: column;
+      }
+      .uc-detail-head,
+      .uc-detail-body,
+      .uc-vote-bar,
+      .uc-comments-head,
+      .uc-cmt,
+      .uc-row {
+        flex-shrink: 0;
       }
       .uc-pad {
         padding: 14px;
@@ -692,11 +707,15 @@
       </div>`;
   }
 
-  function renderSettingsView(c) {
+  function renderSettingsView(c, ch) {
     const s = NS.store.getSettings();
     const conns = NS.config.getSelectableConnections();
     const capOpts = NS.config.COMMENT_CAPS.map((n) => `<option value="${n}" ${s.commentCap === n ? "selected" : ""}>${n}개</option>`).join("");
-    const genreOpts = NS.config.GENRE_PRESETS.map((g) => `<option value="${esc(g)}" ${s.genre === g ? "selected" : ""}>${esc(g)}</option>`).join("");
+    const isPresetGenre = NS.config.GENRE_PRESETS.includes(s.genre);
+    const genreOpts = NS.config.GENRE_PRESETS
+      .map((g) => `<option value="${esc(g)}" ${s.genre === g ? "selected" : ""}>${esc(g)}</option>`)
+      .join("") + `<option value="__custom__" ${!isPresetGenre ? "selected" : ""}>직접 입력</option>`;
+    const defaultName = NS.prompt.getDefaultBoardName(c, ch);
 
     return `
       <div class="uc-toolbar">
@@ -714,14 +733,14 @@
 
           <div class="uc-sec">
             <div class="uc-sec-title">장르 · 익명 설정</div>
-            <div class="uc-grid2">
-              <div class="uc-field"><label>갤러리 이름 (선택)</label><input id="ucSetBoardName" value="${esc(s.boardName)}" placeholder="예: 이도하 갤러리"></div>
-              <div class="uc-field"><label>작품 제목 (선택)</label><input id="ucSetWorkTitle" value="${esc(s.workTitle)}" placeholder="비우면 캐릭터명"></div>
+            <div class="uc-field">
+              <label>갤러리 이름 (비우면 기본: ${esc(defaultName)})</label>
+              <input id="ucSetBoardName" value="${esc(s.boardName)}" placeholder="${esc(defaultName)}">
             </div>
             <div class="uc-field">
               <label>장르 (웹소설 독자 버전)</label>
-              <input id="ucSetGenre" list="ucGenreList" value="${esc(s.genre)}" placeholder="예: 로판 웹소설">
-              <datalist id="ucGenreList">${genreOpts}</datalist>
+              <select id="ucSetGenreSelect">${genreOpts}</select>
+              <input id="ucSetGenreCustom" value="${esc(!isPresetGenre ? s.genre : "")}" placeholder="원하는 장르를 직접 입력" style="margin-top:6px;display:${!isPresetGenre ? "block" : "none"}">
             </div>
             <div class="uc-grid2">
               <div class="uc-field">
@@ -792,7 +811,7 @@
     if (!modal) return;
     const { c, ch } = getActiveCtx();
     const s = NS.store.getSettings();
-    const title = s.boardName || `${s.workTitle || c?.name || ch?.title || "웹소설"} 갤러리`;
+    const title = s.boardName || NS.prompt.getDefaultBoardName(c, ch);
 
     let inner = "";
     if (!c || !ch) {
@@ -804,7 +823,7 @@
     } else if (view === "edit") {
       inner = renderWriteView(ch, true);
     } else if (view === "settings") {
-      inner = renderSettingsView(c);
+      inner = renderSettingsView(c, ch);
     } else {
       inner = renderListView(c, ch);
     }
@@ -813,7 +832,6 @@
       <div class="uc-head">
         <div class="uc-title-wrap">
           <span class="uc-title">${esc(title)}</span>
-          <span class="uc-genre">${esc(s.genre)}</span>
         </div>
         <button type="button" class="uc-close" data-act="close" aria-label="닫기">✕</button>
       </div>
@@ -829,13 +847,15 @@
   }
 
   function readSettingsForm() {
+    const selGenre = document.getElementById("ucSetGenreSelect")?.value || "";
+    const customGenre = document.getElementById("ucSetGenreCustom")?.value.trim() || "";
+    const genre = selGenre === "__custom__" ? (customGenre || NS.config.DEFAULT_SETTINGS.genre) : (selGenre || NS.config.DEFAULT_SETTINGS.genre);
     return {
       characterRead: Boolean(document.getElementById("ucSetChar")?.checked),
       personaRead: Boolean(document.getElementById("ucSetPersona")?.checked),
       summaryRead: Boolean(document.getElementById("ucSetSummary")?.checked),
       boardName: document.getElementById("ucSetBoardName")?.value || "",
-      workTitle: document.getElementById("ucSetWorkTitle")?.value || "",
-      genre: document.getElementById("ucSetGenre")?.value || "",
+      genre,
       anonMode: document.getElementById("ucSetAnonMode")?.value || "anon",
       userNickname: document.getElementById("ucSetNick")?.value || "",
       postMin: Number(document.getElementById("ucSetPostMin")?.value),
@@ -861,6 +881,16 @@
         renderModal();
       });
     });
+
+    const genreSelect = modal.querySelector("#ucSetGenreSelect");
+    const genreCustom = modal.querySelector("#ucSetGenreCustom");
+    if (genreSelect && genreCustom) {
+      genreSelect.addEventListener("change", () => {
+        const isCustom = genreSelect.value === "__custom__";
+        genreCustom.style.display = isCustom ? "block" : "none";
+        if (isCustom) genreCustom.focus();
+      });
+    }
 
     const cmtInput = modal.querySelector("#ucCmtInput");
     if (cmtInput) {
