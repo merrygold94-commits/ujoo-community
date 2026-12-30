@@ -1005,8 +1005,19 @@
             NS.store.save();
             activePostId = p.id;
             view = "detail";
-            notify("글을 등록했어요.");
-            return renderModal();
+            busy = "comments";
+            notify("글을 등록했어요. AI 댓글을 받는 중…");
+            renderModal();
+            try {
+              const cnt = await NS.generator.generateMoreComments(c, ch, p);
+              notify(`댓글 ${cnt}개가 달렸어요.`);
+            } catch (err) {
+              notify(`글은 등록됐지만 AI 댓글을 받지 못했어요: ${err?.message || "오류"}`, true);
+            } finally {
+              busy = "";
+              renderModal();
+            }
+            return;
           }
           if (act === "save-edit") {
             const found = NS.store.findPost(ch.id, activePostId);

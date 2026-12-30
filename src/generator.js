@@ -453,9 +453,11 @@ JSON 객체 하나만 출력한다.
     const user = [
       refsBlock,
       recentText ? `[최신 회차 참고]\n${recentText}` : "",
-      `[게시글]\n[${post.cat}] ${post.title}\n${post.body}`,
+      `[게시글${post.mine ? " (작성자: 사용자 본인)" : ""}]\n[${post.cat}] ${post.title}\n${post.body}`,
       `[기존 댓글]\n${lines.join("\n") || "(없음)"}`,
-      `이 글에 새로 달릴 독자 댓글만 JSON으로 작성하라.`
+      post.mine
+        ? `사용자가 갤러리에 새 글을 올렸다. 글 내용에 맞춰 웹소설 독자들이 자연스럽게 반응·공감·드립·태클·질문하는 댓글만 JSON으로 작성하라.`
+        : `이 글에 새로 달릴 독자 댓글만 JSON으로 작성하라.`
     ].filter(Boolean).join("\n\n");
 
     const text = await callModel({ chara, settings, system, user, maxTokens: 4000 });
