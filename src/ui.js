@@ -782,8 +782,13 @@
             <div class="uc-sec-title">모델 연결</div>
             <div class="uc-field">
               <select id="ucSetConn">
-                <option value="" ${!s.connectionId ? "selected" : ""}>자동 선택 (요약 모델 / Flash 우선)</option>
-                ${conns.map((x) => `<option value="${esc(x.id)}" ${s.connectionId === x.id ? "selected" : ""}>${esc(x.name || x.model)} · ${esc(x.model)}${x.key ? "" : " (Key 필요)"}</option>`).join("")}
+                ${(() => {
+                  if (!conns.length) return `<option value="">사용 가능한 모델 연결이 없습니다.</option>`;
+                  const selId = (s.connectionId && conns.some((x) => x.id === s.connectionId))
+                    ? s.connectionId
+                    : NS.config.findDefaultConnectionId();
+                  return conns.map((x) => `<option value="${esc(x.id)}" ${selId === x.id ? "selected" : ""}>${esc(x.name || x.model)} · ${esc(x.model)}${x.key ? "" : " (Key 필요)"}</option>`).join("");
+                })()}
               </select>
             </div>
           </div>

@@ -102,18 +102,23 @@
     });
   }
 
-  function resolveConnection(settings, chara) {
+  function findDefaultConnectionId() {
+    const conns = getSelectableConnections();
+    const usable = conns.filter((x) => x && x.key && x.model);
+    const pool = usable.length ? usable : conns;
+    if (!pool.length) return "";
+    const g3f = pool.find((x) => /gemini[\s_-]*3[\s_-]*flash/i.test(`${x.name || ""} ${x.model || ""}`));
+    return g3f ? g3f.id : pool[0].id;
+  }
+
+  function resolveConnection(settings) {
     const conns = (typeof db !== "undefined" && Array.isArray(db.connections)) ? db.connections : [];
     if (settings?.connectionId) {
       const picked = conns.find((x) => x && x.id === settings.connectionId);
       if (picked) return picked;
     }
-    const usable = conns.filter((x) => x && x.key && x.model);
-    if (!usable.length) return null;
-    const sumModel = chara?.summaryConfig?.model;
-    if (sumModel && usable.some((x) => x.id === sumModel)) return usable.find((x) => x.id === sumModel);
-    const cheap = usable.find((x) => /flash|mini|lite|haiku|26b|gemma/i.test(`${x.name || ""} ${x.model || ""}`));
-    return cheap || usable[0];
+    const defId = findDefaultConnectionId();
+    return defId ? conns.find((x) => x && x.id === defId) || null : null;
   }
 
   NS.config = {
@@ -127,6 +132,7 @@
     clampInt,
     normalizeSettings,
     getSelectableConnections,
+    findDefaultConnectionId,
     resolveConnection
   };
 })();
