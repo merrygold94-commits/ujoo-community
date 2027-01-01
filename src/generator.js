@@ -340,7 +340,7 @@
     const board = NS.store.getBoard(ch.id, true);
     const n = settings.postMin + Math.floor(Math.random() * (settings.postMax - settings.postMin + 1));
     const recentText = await NS.prompt.loadRecentContext(chara, ch, settings.turnCount);
-    const refs = NS.prompt.buildReferenceBlock(chara, ch, settings);
+    const refs = await NS.prompt.buildReferenceBlock(chara, ch, settings);
     const flow = NS.prompt.buildBoardFlowBlock(board);
     const rejectedTitles = [];
     const accepted = [];
@@ -438,7 +438,7 @@ JSON 객체 하나만 출력한다.
     if (room <= 0) throw new Error(`댓글 한도(${settings.commentCap}개)에 도달했어요. [설정]에서 한도를 늘릴 수 있습니다.`);
 
     const recentText = await NS.prompt.loadRecentContext(chara, ch, Math.min(12, settings.turnCount));
-    const refsBlock = NS.prompt.buildReferenceBlock(chara, ch, settings);
+    const refsBlock = await NS.prompt.buildReferenceBlock(chara, ch, settings);
     const lines = threadLines(post);
     const cmin = Math.max(1, settings.commentMin);
     const cmax = Math.max(cmin, settings.commentMax);
@@ -482,7 +482,7 @@ JSON 객체 하나만 출력한다.
     const room = Math.max(0, settings.commentCap - (post.comments?.length || 0));
     if (room <= 0) return 0;
 
-    const refsBlock = NS.prompt.buildReferenceBlock(chara, ch, settings);
+    const refsBlock = await NS.prompt.buildReferenceBlock(chara, ch, settings);
     const lines = threadLines(post);
     const mi = post.comments.indexOf(userComment);
     const ti = targetComment ? post.comments.indexOf(targetComment) : -1;

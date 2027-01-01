@@ -55,7 +55,56 @@
     }).join("\n\n");
   }
 
-  function buildReferenceBlock(chara, ch, settings) {
+  async function loadMemoryText(chara, ch) {
+    if (!ch?.id) return "";
+    const mem = window.__ujooMemModules;
+    if (!mem?.db || !mem?.core) return "";
+    try {
+      let entry = typeof mem.db.getCached === "function" ? mem.db.getCached(ch.id) : null;
+      if (!entry && typeof mem.db.ensureLoaded === "function") {
+        entry = await mem.db.ensureLoaded(ch.id);
+      }
+      if (!entry || !entry.ledger) return "";
+      if (entry.ledger.settings?.enabled === false) return "";
+
+      const persona = getPersona(chara, ch);
+      const orderOpts = {
+        charName: chara?.name || "",
+        personaName: persona?.name || ""
+      };
+      const parts = [];
+      const stable = mem.core.renderStableMemory(entry.ledger, orderOpts);
+      if (stable) parts.push(stable);
+
+      const scenes = Array.isArray(entry.scenes) ? entry.scenes : [];
+      const recentMsgs = Array.isArray(ch.messages) ? ch.messages.slice(-6) : [];
+      const lastUserText = [...recentMsgs].reverse().find((m) => m && m.role === "user")?.text || "";
+      let recalledScenes = [];
+      if (scenes.length && typeof mem.recall?.fastRecall === "function") {
+        const picked = mem.recall.fastRecall(scenes, entry.ledger, recentMsgs, lastUserText, {
+          maxRecallScenes: entry.ledger.settings?.maxRecallScenes || 3
+        });
+        recalledScenes = picked.map((x) => x.scene).filter(Boolean);
+      }
+      let extras = null;
+      if (typeof mem.recall?.collectRecallExtras === "function") {
+        extras = mem.recall.collectRecallExtras(entry.ledger.settings, recentMsgs, lastUserText);
+        if (extras) {
+          extras.orderOpts = orderOpts;
+          extras.baseDate = entry.ledger.settings?.currentDate || "";
+        }
+      }
+      const recalled = mem.core.renderRecalledMemory(recalledScenes, extras);
+      if (recalled) parts.push(recalled);
+
+      return parts.join("\n\n").trim();
+    } catch (err) {
+      console.warn("[UjooComm] 우주서재 기억 불러오기 실패:", err);
+      return "";
+    }
+  }
+
+  async function buildReferenceBlock(chara, ch, settings) {
     const parts = [];
     if (settings.characterRead && chara) {
       const charText = [chara.desc, chara.persona || chara.characterPrompt].filter(Boolean).join("\n");
@@ -73,6 +122,10 @@
     if (settings.summaryRead && chara) {
       const sum = getSummaryText(chara, ch);
       if (sum) parts.push(`[지금까지의 줄거리 요약]\n${clip(sum, 4500)}`);
+    }
+    if (settings.memoryRead && ch) {
+      const memText = await loadMemoryText(chara, ch);
+      if (memText) parts.push(`[우주서재 장기기억]\n${clip(memText, 4000)}`);
     }
     return parts.join("\n\n");
   }

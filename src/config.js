@@ -35,6 +35,7 @@
     characterRead: true,
     personaRead: true,
     summaryRead: true,
+    memoryRead: false,
     // 장르 / 갤러리 설정
     boardName: "",        // 비우면 "{캐릭터명} × {페르소나명} 갤러리"
     genre: "로판 웹소설",
@@ -72,6 +73,7 @@
       characterRead: s.characterRead !== false,
       personaRead: s.personaRead !== false,
       summaryRead: s.summaryRead !== false,
+      memoryRead: Boolean(s.memoryRead),
       boardName: String(s.boardName || "").trim().slice(0, 40),
       genre: String(s.genre || DEFAULT_SETTINGS.genre).trim().slice(0, 40) || DEFAULT_SETTINGS.genre,
       anonMode: s.anonMode === "nick" ? "nick" : "anon",

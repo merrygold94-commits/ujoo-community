@@ -730,12 +730,12 @@
       </div>
       <div class="uc-body">
         <div class="uc-pad">
-          ${typeof NS.alias?.renderSection === "function" ? NS.alias.renderSection() : ""}
           <div class="uc-sec">
             <div class="uc-sec-title">인물 · 기억 참고</div>
             <label class="uc-check"><input type="checkbox" id="ucSetChar" ${s.characterRead ? "checked" : ""}> 캐릭터 프롬프트 참고하기</label>
             <label class="uc-check"><input type="checkbox" id="ucSetPersona" ${s.personaRead ? "checked" : ""}> 페르소나 프롬프트 참고하기</label>
             <label class="uc-check"><input type="checkbox" id="ucSetSummary" ${s.summaryRead ? "checked" : ""}> 활성 채팅 요약 참고하기</label>
+            <label class="uc-check"><input type="checkbox" id="ucSetMemory" ${s.memoryRead ? "checked" : ""}> 우주서재 기억 참고하기</label>
           </div>
 
           <div class="uc-sec">
@@ -814,6 +814,8 @@
             <input type="file" id="ucRestoreFile" accept=".json,application/json" style="display:none">
             <div class="uc-muted">북마크한 글은 사본으로 저장되어 지금 방을 비워도 유지됩니다.</div>
           </div>
+
+          ${typeof NS.alias?.renderSection === "function" ? NS.alias.renderSection() : ""}
         </div>
       </div>`;
   }
@@ -866,6 +868,7 @@
       characterRead: Boolean(document.getElementById("ucSetChar")?.checked),
       personaRead: Boolean(document.getElementById("ucSetPersona")?.checked),
       summaryRead: Boolean(document.getElementById("ucSetSummary")?.checked),
+      memoryRead: Boolean(document.getElementById("ucSetMemory")?.checked),
       boardName: document.getElementById("ucSetBoardName")?.value || "",
       genre,
       anonMode: document.getElementById("ucSetAnonMode")?.value || "anon",

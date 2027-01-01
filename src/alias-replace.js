@@ -47,9 +47,9 @@
     const rules = loadRules();
     const listHtml = rules.map((r, i) => `
       <div class="uc-alias-row" style="display:flex;gap:6px;align-items:center">
-        <input class="uc-alias-from" data-idx="${i}" value="${escAttr(r.from)}" placeholder="바꿀 단어" style="flex:1;min-width:0">
+        <input class="uc-alias-from" data-idx="${i}" value="${escAttr(r.from)}" placeholder="바꿀 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
         <span class="uc-muted">→</span>
-        <input class="uc-alias-to" data-idx="${i}" value="${escAttr(r.to)}" placeholder="대체할 단어" style="flex:1;min-width:0">
+        <input class="uc-alias-to" data-idx="${i}" value="${escAttr(r.to)}" placeholder="대체할 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
         <button type="button" class="uc-btn danger" data-alias-del="${i}" style="padding:6px 8px">✕</button>
       </div>`).join("");
 
@@ -65,9 +65,9 @@
         <div id="ucAliasRows" style="display:flex;flex-direction:column;gap:6px">
           ${listHtml || `
             <div class="uc-alias-row" style="display:flex;gap:6px;align-items:center">
-              <input class="uc-alias-from" data-idx="0" value="" placeholder="바꿀 단어" style="flex:1;min-width:0">
+              <input class="uc-alias-from" data-idx="0" value="" placeholder="바꿀 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
               <span class="uc-muted">→</span>
-              <input class="uc-alias-to" data-idx="0" value="" placeholder="대체할 단어" style="flex:1;min-width:0">
+              <input class="uc-alias-to" data-idx="0" value="" placeholder="대체할 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
               <button type="button" class="uc-btn danger" data-alias-del="0" style="padding:6px 8px">✕</button>
             </div>`}
         </div>
@@ -97,9 +97,9 @@
         div.className = "uc-alias-row";
         div.style.cssText = "display:flex;gap:6px;align-items:center";
         div.innerHTML = `
-          <input class="uc-alias-from" value="" placeholder="바꿀 단어" style="flex:1;min-width:0">
+          <input class="uc-alias-from" value="" placeholder="바꿀 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
           <span class="uc-muted">→</span>
-          <input class="uc-alias-to" value="" placeholder="대체할 단어" style="flex:1;min-width:0">
+          <input class="uc-alias-to" value="" placeholder="대체할 단어" style="flex:1;min-width:0;color:#111111;background:#ffffff;border:1px solid #303444;border-radius:8px;padding:7px 9px;font-size:12.8px">
           <button type="button" class="uc-btn danger" data-alias-del style="padding:6px 8px">✕</button>`;
         div.querySelector("[data-alias-del]").addEventListener("click", () => div.remove());
         rowsWrap.appendChild(div);
